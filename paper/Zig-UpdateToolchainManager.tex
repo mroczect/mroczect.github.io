@@ -1,0 +1,534 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[scaled=0.92]{helvet}
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{setspace}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{microtype}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc, matrix, fit, backgrounds}
+
+\setstretch{1.15}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.8em}
+\sloppy
+
+\titleformat{\section}{\normalfont\large\bfseries\sffamily}{\thesection}{1em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries\sffamily}{\thesubsection}{1em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape\sffamily}{\thesubsubsection}{1em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\sffamily Zig-Update Toolchain Manager}
+\fancyhead[R]{\small\sffamily\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\captionsetup{font=small,labelfont=bf,labelsep=period}
+
+\renewenvironment{abstract}
+{\small
+	\begin{center}\textbf{\sffamily Abstrak}\end{center}
+	\begin{quote}}
+	{\end{quote}}
+
+\lstdefinestyle{code}{
+	basicstyle=\ttfamily\small,
+	frame=single,
+	rulecolor=\color{black},
+	breaklines=true,
+	showstringspaces=false,
+	columns=fullflexible,
+	keepspaces=true,
+	framesep=6pt,
+	aboveskip=1em,
+	belowskip=1em,
+	xleftmargin=0pt
+}
+
+\lstdefinestyle{out}{
+	basicstyle=\ttfamily\small,
+	frame=tb,
+	rulecolor=\color{black},
+	breaklines=true,
+	showstringspaces=false,
+	columns=fullflexible,
+	keepspaces=true,
+	framesep=4pt,
+	aboveskip=1em,
+	belowskip=1em
+}
+
+\title{\vspace{-1.5cm}\textbf{\sffamily\LARGE Zig-Update: Manajer Toolchain Ringan\\ Tanpa Dependensi untuk ZVM, Zig, dan ZLS}}
+\author{
+	\textbf{Muhammad Riduwan Khafidi} \\
+	\small Program Studi Teknik Rekayasa Perangkat Lunak \\
+	\small Politeknik Negeri Batam \\
+	\small \texttt{4342611034@students.polibatam.ac.id}
+}
+\date{\small\today}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+	ZVM, Zig, dan ZLS adalah tiga perangkat yang saling bergantung pada ekosistem Zig, dan memasangnya secara manual menuntut pengguna mengingat urutan, versi, serta lokasi pemasangan. Makalah ini menyajikan \texttt{zig-update}, sebuah manajer toolchain berbasis Rust tanpa dependensi Cargo yang mengotomasi pemasangan dan pembaruan ketiga perangkat tersebut. Makalah ini menjelaskan ekosistem Zig, siklus hidup operasi pasang dan perbarui, model keamanan bootstrap ZVM, serta aturan validasi string versi. Setiap aspek dilengkapi enam visualisasi TikZ, dua gaya blok kode, dan tiga tabel booktabs, mencakup tabel perbandingan, kesalahan umum, dan lembar rujukan cepat. Melalui makalah ini, pembaca memperoleh kerangka mental bahwa manajemen toolchain yang baik adalah kombinasi antara orkestrasi, keamanan, dan validasi, bukan sekadar jalan pintas dari sekumpulan perintah.
+\end{abstract}
+
+\section{Pendahuluan}
+
+\subsection{Analogi Pembuka}
+
+Bayangkan sebuah bengkel tukang kayu. Di dalamnya ada tiga alat utama: gergaji mesin untuk memotong, mesin bor untuk melubangi, dan penggaris presisi untuk mengukur. Ketiga alat itu saling membutuhkan. Tanpa penggaris, gergaji memotong tidak pada ukuran. Tanpa bor, sambungan tidak bisa dipaku. Tetapi membeli ketiganya sekaligus tidak cukup. Tukang harus mengatur peletakannya, menjaga ketajaman mata gergaji, mengkalibrasi penggaris, dan mengganti mata bor ketika tumpul. Semua itu adalah pekerjaan perawatan yang tidak menghasilkan meja secara langsung, tetapi tanpanya meja tidak akan pernah selesai.
+
+ZVM, Zig, dan ZLS memiliki hubungan yang sama. ZVM memasang Zig, Zig membutuhkan ZLS untuk memberi umpan balik di editor, dan ZLS harus cocok dengan versi Zig yang dipakai. Bila pengguna memasang ketiganya sendiri, ia mengulang pekerjaan yang sama setiap kali memperbarui.
+
+\subsection{Mengapa Topik Ini Penting}
+
+Memasang Zig secara manual berarti mengunduh arsip dari situs resmi, mengekstrak ke lokasi tertentu, menambahkan direktori ke \texttt{PATH}, lalu mengulanginya untuk ZLS dengan versi yang harus cocok. ZVM menyederhanakan pemasangan Zig dan ZLS, tetapi ZVM sendiri harus dipasang terlebih dahulu, dan tidak ada satu perintah pun yang memasang ketiganya sekaligus. Celah inilah yang diisi oleh \texttt{zig-update}.
+
+\subsection{Peta Pembahasan}
+
+Makalah ini dibagi menjadi lima bagian konsep dan empat bagian penutup. Bagian kedua menjelaskan hierarki ekosistem Zig. Bagian ketiga membahas siklus hidup operasi pasang dan perbarui. Bagian keempat menguraikan model keamanan bootstrap ZVM. Bagian kelima membahas aturan validasi string versi. Bagian keenam menyandingkan pendekatan command-line dan library. Bagian ketujuh menyajikan studi kasus pemasangan dari nol. Bagian kedelapan dan kesembilan berisi tabel kesalahan umum dan lembar rujukan cepat. Bagian kesepuluh menutup dengan tiga prinsip.
+
+\section{Ekosistem Zig}
+
+\subsection{Definisi Tiga Perangkat}
+
+\texttt{Zig} adalah bahasa pemrograman sistem yang dirancang sebagai pengganti C tanpa membawa beban historis C. Kompilernya dipakai tidak hanya untuk membangun program Zig, tetapi juga untuk membangun proyek C dan C++.
+
+\texttt{ZVM} adalah Zig Version Manager, perangkat yang memasang dan mengelola satu atau lebih versi Zig pada satu mesin. ZVM menyimpan setiap versi di direktori terpisah dan menyediakan perintah untuk berpindah antar versi.
+
+\texttt{ZLS} adalah Zig Language Server, implementasi Language Server Protocol untuk Zig. ZLS memberi umpan balik berupa pelengkapan otomatis, lompat ke definisi, dan penanda kesalahan di dalam editor. ZLS dibangun dari compiler Zig yang sama, sehingga versi ZLS harus cocok dengan versi Zig yang sedang dipakai. Ketidakcocokan antara keduanya adalah sumber kesalahan yang paling sering dialami pemula.
+
+\subsection{Hierarki Ketergantungan}
+
+Gambar~\ref{fig:hierarchy} menunjukkan hubungan ketergantungan tiga perangkat ini. ZVM berada di lapisan terbawah sebagai penyedia. Zig berada di atasnya sebagai perangkat yang dipasang oleh ZVM. ZLS berada di lapisan teratas karena bergantung pada Zig.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}[
+			node distance=0.6cm and 1cm,
+			cat/.style={rectangle, draw=black, thick, minimum width=3.6cm, minimum height=0.9cm, align=center, font=\sffamily\small},
+			line/.style={draw, thick, -latex}
+		]
+		\node[cat, fill=black!15] (zvm) {ZVM};
+		\node[cat, fill=black!8, above=0.8cm of zvm] (zig) {Zig};
+		\node[cat, fill=white, above=0.8cm of zig] (zls) {ZLS};
+
+		\draw[line] (zvm) -- (zig);
+		\draw[line] (zig) -- (zls);
+	\end{tikzpicture}
+	\caption{Hierarki ketergantungan ZVM, Zig, dan ZLS.}
+	\label{fig:hierarchy}
+\end{figure}
+
+Panah pada Gambar~\ref{fig:hierarchy} menandakan arah pemasangan, bukan arah pemakaian. ZVM memasang Zig, dan Zig memasang ZLS. Ketika pengguna memakai ZLS di editor, ketiga perangkat sudah terpasang.
+
+\subsection{Ketergantungan Versi}
+
+Ketergantungan versi membuat pemasangan manual menjadi rapuh. Bila Zig diperbarui dari versi stabil ke versi master, ZLS lama tidak lagi dapat berkomunikasi dengan Zig baru, karena keduanya berbagi format pesan protokol yang berubah antar versi. ZVM menyelesaikan masalah ini dengan memasang ZLS yang cocok setiap kali Zig diperbarui. \texttt{zig-update} memanfaatkan perilaku ini dengan meneruskan flag \texttt{--zls} ke ZVM.
+
+\section{Siklus Hidup Operasi Toolchain}
+
+\subsection{Dua Operasi Dasar}
+
+\texttt{zig-update} hanya mengenal dua operasi tingkat atas: \texttt{install} dan \texttt{update}. Meskipun terdengar berbeda, keduanya dipetakan ke perintah ZVM yang sama, yaitu \texttt{zvm install --force}. ZVM memperlakukan \texttt{--force} sebagai instruksi untuk memasang ulang, sehingga pemasangan pertama dan pembaruan berikutnya adalah operasi yang identik.
+
+\subsection{Siklus pada Tingkat Perintah}
+
+Gambar~\ref{fig:cycle} menunjukkan siklus yang dilalui pengguna saat menjalankan salah satu perintah \texttt{zig-update}. Siklus ini berulang setiap kali versi baru tersedia.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}[
+			node distance=1.4cm and 1.8cm,
+			box/.style={rectangle, draw=black, thick, fill=black!8, minimum width=2.6cm, minimum height=0.9cm, align=center, font=\sffamily\small},
+			line/.style={draw, thick, -latex}
+		]
+		\node[box] (inspect) {doctor};
+		\node[box, right=of inspect] (install) {install};
+		\node[box, below=of install] (verify) {doctor};
+		\node[box, left=of verify] (update) {update};
+
+		\draw[line] (inspect) -- (install);
+		\draw[line] (install) -- (verify);
+		\draw[line] (verify) -- (update);
+		\draw[line, dashed] (update) -- (inspect);
+	\end{tikzpicture}
+	\caption{Siklus pemakaian \texttt{zig-update}.}
+	\label{fig:cycle}
+\end{figure}
+
+Garis putus-putus pada Gambar~\ref{fig:cycle} menandakan bahwa siklus tidak berakhir setelah pemasangan. Setiap kali versi baru dirilis, pengguna kembali memeriksa status dengan \texttt{doctor}, lalu memperbarui.
+
+\subsection{Contoh Perintah dan Keluaran}
+
+Berikut adalah contoh tiga perintah utama dan keluarannya.
+
+\begin{lstlisting}[style=code]
+zig-update doctor
+zig-update install all
+zig-update install zig --version 0.15.2
+\end{lstlisting}
+
+Keluaran perintah \texttt{doctor} pada mesin yang belum memiliki ZVM adalah sebagai berikut.
+
+\begin{lstlisting}[style=out]
+Tool status
+-----------
+zvm         not found
+zig         not found
+zls         not found
+git         installed
+curl        installed
+bash        installed
+powershell  not found
+\end{lstlisting}
+
+Baris \texttt{not found} pada keluaran di atas menunjukkan bahwa ZVM, Zig, dan ZLS belum terpasang. Baris \texttt{installed} pada \texttt{git}, \texttt{curl}, dan \texttt{bash} menunjukkan bahwa prasyarat bootstrap tersedia. Keluaran ini bersifat diagnostik, bukan validasi. Program tidak berhenti ketika ada perangkat yang tidak ditemukan.
+
+\section{Model Keamanan Bootstrap ZVM}
+
+\subsection{Remote Code sebagai Masalah}
+
+ZVM dipasang melalui skrip yang diunduh dari situs resminya. Skrip ini adalah remote code: isinya bisa berubah kapan saja, dan tidak ada cara bagi \texttt{zig-update} untuk memverifikasi integritasnya secara kriptografis. Skrip juga biasanya menambahkan direktori ZVM ke \texttt{PATH} dengan mengubah berkas profil shell pengguna. Perubahan ini bertahan setelah proses selesai.
+
+Bila program memasang skrip seperti ini secara otomatis, pengguna tidak pernah melihat apa yang dieksekusi. Karena itu, \texttt{zig-update} memisahkan pengunduhan dari eksekusi menjadi dua operasi yang berbeda.
+
+\subsection{Prosedur Bootstrap}
+
+Gambar~\ref{fig:procedure} menunjukkan tujuh langkah yang dijalani program saat pengguna menjalankan \texttt{install zvm} atau \texttt{install all}.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}[
+			step/.style={rectangle, draw=black, thick, fill=black!5, text width=9.5cm, align=left, minimum height=0.6cm, font=\sffamily\small, inner sep=6pt},
+			line/.style={draw, thick, -latex}
+		]
+		\node[step] (s1) {\textbf{1.} Unduh installer ke berkas temporer};
+		\node[step, below=0.25cm of s1] (s2) {\textbf{2.} Tolak bila ukuran nol atau lebih dari 1 MiB};
+		\node[step, below=0.25cm of s2] (s3) {\textbf{3.} Tolak bila isi bukan UTF-8 yang valid};
+		\node[step, below=0.25cm of s3] (s4) {\textbf{4.} Tolak bila isi tidak memuat kata "zvm"};
+		\node[step, below=0.25cm of s4] (s5) {\textbf{5.} Tampilkan path dan tunggu input RUN};
+		\node[step, below=0.25cm of s5] (s6) {\textbf{6.} Jalankan lewat bash atau powershell};
+		\node[step, below=0.25cm of s6] (s7) {\textbf{7.} Verifikasi bahwa zvm dapat dilacak};
+
+		\draw[line] (s1) -- (s2);
+		\draw[line] (s2) -- (s3);
+		\draw[line] (s3) -- (s4);
+		\draw[line] (s4) -- (s5);
+		\draw[line] (s5) -- (s6);
+		\draw[line] (s6) -- (s7);
+	\end{tikzpicture}
+	\caption{Tujuh langkah prosedur bootstrap ZVM.}
+	\label{fig:procedure}
+\end{figure}
+
+Langkah 5 pada Gambar~\ref{fig:procedure} adalah inti dari model keamanan. Pengguna diberi kesempatan untuk membaca berkas yang baru diunduh sebelum menjalankannya. Bila pengguna mengetik apa pun selain \texttt{RUN}, berkas dihapus dan instalasi dibatalkan.
+
+\subsection{Verifikasi Ukuran dan Isi}
+
+Pemeriksaan pada langkah 2 sampai 4 bukan pemeriksaan keamanan. Pemeriksaan itu mendeteksi kegagalan jaringan yang menghasilkan halaman kesalahan HTML, bukan deteksi malware. Skrip berbahaya yang tetap memuat kata \texttt{zvm} akan lolos. Karena itu, langkah 5 tetap diwajibkan tanpa memandang hasil tiga pemeriksaan sebelumnya.
+
+\subsection{Pelaksanaan Tanpa Shell}
+
+Setelah pengguna menyetujui, program menjalankan installer melalui \texttt{bash} di Unix atau \texttt{powershell.exe} di Windows. Argumen yang diberikan ke \texttt{bash} hanyalah path berkas installer. Tidak ada perintah yang dijalankan melalui \texttt{sh -c} atau \texttt{cmd /c}, sehingga tidak ada interpretasi string perintah tambahan.
+
+\section{Validasi String Versi}
+
+\subsection{Mengapa Versi Perlu Divalidasi}
+
+Perintah \texttt{zvm install} menerima nama versi sebagai argumen terakhir. Bila nama versi berasal langsung dari input pengguna, sebuah nilai seperti \texttt{--help} akan dibaca oleh ZVM sebagai flag, bukan sebagai versi. Nilai seperti \texttt{../etc} akan dibaca sebagai path. Keduanya menghasilkan perilaku yang tidak diinginkan, dan salah satunya dapat merusak instalasi.
+
+\subsection{Aturan Validasi}
+
+Gambar~\ref{fig:decision} menunjukkan alur keputusan yang dilalui setiap string versi sebelum diteruskan ke ZVM.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}[
+			node distance=0.5cm and 0.6cm,
+			q/.style={diamond, draw=black, thick, aspect=2.4, inner sep=2pt, align=center, font=\scriptsize\sffamily, fill=black!5},
+			a/.style={rectangle, draw=black, thick, minimum width=1.8cm, minimum height=0.7cm, align=center, font=\scriptsize\sffamily},
+			line/.style={draw, thick, -latex}
+		]
+		\node[q] (q1) {kosong?};
+		\node[a, right=1cm of q1] (no1) {tolak};
+		\node[q, below=0.6cm of q1] (q2) {lebih dari 100 byte?};
+		\node[a, right=1cm of q2] (no2) {tolak};
+		\node[q, below=0.6cm of q2] (q3) {diawali tanda minus?};
+		\node[a, right=1cm of q3] (no3) {tolak};
+		\node[q, below=0.6cm of q3] (q4) {karakter asing?};
+		\node[a, right=1cm of q4] (no4) {tolak};
+		\node[a, below=0.6cm of q4, fill=black!15] (ok) {terima};
+
+		\draw[line] (q1) -- node[above, font=\tiny] {ya} (no1);
+		\draw[line] (q1) -- node[right, font=\tiny] {tidak} (q2);
+		\draw[line] (q2) -- node[above, font=\tiny] {ya} (no2);
+		\draw[line] (q2) -- node[right, font=\tiny] {tidak} (q3);
+		\draw[line] (q3) -- node[above, font=\tiny] {ya} (no3);
+		\draw[line] (q3) -- node[right, font=\tiny] {tidak} (q4);
+		\draw[line] (q4) -- node[above, font=\tiny] {ya} (no4);
+		\draw[line] (q4) -- node[right, font=\tiny] {tidak} (ok);
+	\end{tikzpicture}
+	\caption{Alur keputusan validasi string versi.}
+	\label{fig:decision}
+\end{figure}
+
+Empat pemeriksaan pada Gambar~\ref{fig:decision} berjalan berurutan. Bila salah satu gagal, string ditolak dengan pesan \texttt{invalid Zig version}. Bila keempatnya lolos, string diteruskan ke ZVM.
+
+\subsection{Contoh Diterima dan Ditolak}
+
+String yang diterima adalah \texttt{master}, \texttt{stable}, \texttt{0.15.2}, dan \texttt{0.18.0-dev.1452+1261d08ff}. String yang ditolak adalah \texttt{--help} karena diawali tanda minus, \texttt{../master} karena memuat karakter garis miring, dan string kosong karena tidak memuat karakter apa pun. Setiap penolakan terjadi sebelum proses ZVM dijalankan, sehingga tidak ada argumen berbahaya yang pernah sampai ke ZVM.
+
+\section{Perbandingan Pendekatan Command Line dan Library}
+
+\texttt{zig-update} hadir dalam dua bentuk: program command-line bernama \texttt{zig-update} dan library Rust bernama \texttt{zig\_update}. Keduanya memakai kode inti yang sama. Perbedaan terletak pada cara pemakaian dan siapa yang memanggil.
+
+Gambar~\ref{fig:comparison} menyandingkan dua bentuk ini. Kotak kiri mewakili command-line, kotak kanan mewakili library.
+
+\begin{figure}[H]
+	\centering
+	\begin{tikzpicture}[
+			box/.style={rectangle, draw=black, thick, text width=5.6cm, align=left, font=\sffamily\small, inner sep=8pt}
+		]
+		\node[box, fill=white] (a) {
+			\textbf{Command line} \\
+			Dipanggil oleh pengguna dari terminal. \\
+			Setiap perintah dijalankan sekali. \\
+			Cocok untuk pemakaian manual.
+		};
+		\node[box, fill=black!10, right=0.6cm of a] (b) {
+			\textbf{Library} \\
+			Dipanggil oleh program Rust lain. \\
+			Bisa disisipkan ke dalam alur otomatis. \\
+			Cocok untuk integrasi dan pengujian.
+		};
+	\end{tikzpicture}
+	\caption{Perbandingan pendekatan command line dan library.}
+	\label{fig:comparison}
+\end{figure}
+
+Tabel~\ref{tab:compare} menyandingkan kedua pendekatan pada lima aspek.
+
+\begin{table}[H]
+	\centering
+	\caption{Perbandingan command line dan library.}
+	\label{tab:compare}
+	\small
+	\begin{tabularx}{\textwidth}{l X X}
+		\toprule
+		Aspek       & Command line                       & Library                               \\
+		\midrule
+		Pemanggil   & pengguna lewat terminal            & program Rust lain                     \\
+		Keluaran    & teks di terminal                   & nilai hasil atau \texttt{UpdateError} \\
+		Eksekusi    & satu perintah per proses           & bisa berulang dalam satu proses       \\
+		Keterujian  & manual atau lewat integration test & langsung diuji dengan unit test       \\
+		Kustomisasi & terbatas pada flag yang tersedia   & penuh melalui \texttt{Config}         \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Kesamaan yang muncul dari Tabel~\ref{tab:compare} adalah bahwa library tidak menambah kemampuan baru. Library menyediakan jalur yang sama persis dengan command-line, tetapi dengan kontrol yang lebih halus. Setiap perintah yang ada di command-line dapat direproduksi oleh pemanggil library, dan sebaliknya.
+
+\section{Studi Kasus: Pemasangan dari Nol}
+
+Bagian ini menunjukkan urutan lengkap pemasangan pada mesin yang belum memiliki ZVM, Zig, maupun ZLS.
+
+\subsection{Langkah 1: Periksa Prasyarat}
+
+Sebelum menjalankan \texttt{install all}, periksa apakah \texttt{curl} dan \texttt{bash} tersedia.
+
+\begin{lstlisting}[style=code]
+zig-update doctor
+\end{lstlisting}
+
+Keluaran perintah ini menampilkan status setiap perangkat, termasuk \texttt{curl} dan \texttt{bash}. Bila keduanya tidak muncul sebagai \texttt{installed}, bootstrap akan gagal pada langkah pertama.
+
+\subsection{Langkah 2: Unduh dan Setujui Installer}
+
+Jalankan \texttt{zig-update install all}. Program akan mendeteksi bahwa ZVM belum terpasang, lalu mengunduh installer ke berkas temporer.
+
+\begin{lstlisting}[style=code]
+zig-update install all
+\end{lstlisting}
+
+Setelah unduhan selesai, program mencetak path berkas installer dan menunggu input.
+
+\subsection{Langkah 3: Baca Berkas Installer}
+
+Buka berkas installer di editor teks, atau jalankan perintah berikut untuk membaca awalnya.
+
+\begin{lstlisting}[style=code]
+head -n 40 /tmp/zig-update-1234-5678.sh
+\end{lstlisting}
+
+Periksa URL yang dihubungi, direktori yang ditulis, dan baris yang mengubah berkas profil shell. Bila ada baris yang mencurigakan, jangan lanjutkan.
+
+\subsection{Langkah 4: Setujui atau Batalkan}
+
+Kembali ke program dan ketik \texttt{RUN} bila setuju, atau ketik apa pun selain \texttt{RUN} untuk membatalkan. Bila dibatalkan, berkas installer dihapus tanpa dieksekusi.
+
+\subsection{Langkah 5: Tunggu Eksekusi}
+
+Bila disetujui, installer dijalankan. Proses ini mungkin memakan waktu puluhan detik karena ZVM mengunduh Zig dari server upstream. Keluaran installer tercetak di terminal, karena program meneruskan stdout dan stderr dari installer ke terminal yang sama.
+
+\subsection{Langkah 6: Buka Terminal Baru}
+
+Setelah installer selesai, ZVM berada di direktori yang ditentukan, tetapi direktori itu mungkin belum ada di \texttt{PATH} proses shell yang sedang berjalan. Buka terminal baru agar berkas profil shell dimuat ulang.
+
+\subsection{Langkah 7: Verifikasi ZVM}
+
+Di terminal baru, jalankan \texttt{zig-update doctor} lagi. Baris \texttt{zvm} sekarang harus menampilkan path dan versi.
+
+\begin{lstlisting}[style=code]
+zig-update doctor
+\end{lstlisting}
+
+\subsection{Langkah 8: Pasang Zig dan ZLS}
+
+Jalankan \texttt{install all} sekali lagi. Kali ini program melihat ZVM sudah terpasang dan langsung memanggil ZVM untuk memasang Zig dan ZLS.
+
+\begin{lstlisting}[style=code]
+zig-update install all
+\end{lstlisting}
+
+Bila berhasil, terminal menampilkan pesan bahwa Zig dan ZLS telah terpasang pada versi \texttt{master}. Untuk versi tertentu, tambahkan flag \texttt{--version}.
+
+\begin{lstlisting}[style=code]
+zig-update install all --version 0.15.2
+\end{lstlisting}
+
+\subsection{Ringkasan Langkah}
+
+Tabel~\ref{tab:steps} merangkum delapan langkah di atas menjadi acuan.
+
+\begin{table}[H]
+	\centering
+	\caption{Ringkasan langkah pemasangan dari nol.}
+	\label{tab:steps}
+	\small
+	\begin{tabularx}{\textwidth}{l X}
+		\toprule
+		Langkah & Aksi                                          \\
+		\midrule
+		1       & jalankan \texttt{zig-update doctor}           \\
+		2       & jalankan \texttt{zig-update install all}      \\
+		3       & baca berkas installer di path yang dicetak    \\
+		4       & ketik \texttt{RUN} atau batalkan              \\
+		5       & tunggu installer selesai                      \\
+		6       & buka terminal baru                            \\
+		7       & verifikasi \texttt{zvm} lewat \texttt{doctor} \\
+		8       & jalankan \texttt{install all} sekali lagi     \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\section{Kesalahan Umum dan Cara Menghindarinya}
+
+Tabel~\ref{tab:mistakes} mendaftar kesalahan yang paling sering muncul ketika pengguna baru memakai \texttt{zig-update}.
+
+\begin{table}[H]
+	\centering
+	\caption{Kesalahan umum saat memakai \texttt{zig-update}.}
+	\label{tab:mistakes}
+	\footnotesize
+	\begin{tabularx}{\textwidth}{l X X}
+		\toprule
+		Kesalahan                                  & Akibat                             & Perbaikan                            \\
+		\midrule
+		menekan \texttt{RUN} tanpa membaca         & installer berbahaya berjalan       & baca dulu, baru setujui              \\
+		menjalankan \texttt{install zig} tanpa ZVM & error \texttt{MissingExecutable}   & jalankan \texttt{install zvm} dahulu \\
+		memakai \texttt{--version=0.15}            & argumen ditolak                    & tulis \texttt{--version 0.15}        \\
+		memberi versi berawalan minus              & argumen ditolak                    & hilangkan tanda minus di awal        \\
+		tidak membuka terminal baru                & zvm tidak ditemukan                & buka terminal baru                   \\
+		mengharapkan \texttt{update} lebih ringan  & sama dengan \texttt{install}       & gunakan \texttt{install --force}     \\
+		menimpa ZVM hasil pemasangan manual        & konflik path                       & pakai ZVM yang sudah ada             \\
+		mengabaikan keluaran \texttt{doctor}       & salah diagnosis                    & baca keluaran sebelum install        \\
+		menjalankan tanpa \texttt{curl}            & unduhan gagal                      & pasang \texttt{curl} dahulu          \\
+		menjalankan di OS yang tidak didukung      & error \texttt{UnsupportedPlatform} & pasang ZVM secara manual             \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+Dua kesalahan yang paling sering muncul adalah baris pertama dan baris kelima. Baris pertama terjadi karena pengguna menganggap bootstrap adalah operasi cepat yang tidak perlu diperiksa. Baris kelima terjadi karena pengguna mengira installer sudah mengubah \texttt{PATH} pada shell yang sedang berjalan, padahal perubahan hanya berlaku di shell baru.
+
+\section{Lembar Rujukan Cepat}
+
+Tabel~\ref{tab:cheat} memuat perintah dan API yang paling sering dipakai sebagai rujukan singkat.
+
+\begin{table}[H]
+	\centering
+	\caption{Rujukan cepat \texttt{zig-update}.}
+	\label{tab:cheat}
+	\footnotesize
+	\begin{tabularx}{\textwidth}{l X}
+		\toprule
+		Kebutuhan                & Perintah atau API                \\
+		\midrule
+		periksa status           & \texttt{zig-update doctor}       \\
+		pasang semua             & \texttt{zig-update install all}  \\
+		pasang Zig saja          & \texttt{zig-update install zig}  \\
+		pasang ZLS               & \texttt{zig-update install zls}  \\
+		pasang ZVM               & \texttt{zig-update install zvm}  \\
+		perbarui semua           & \texttt{zig-update update all}   \\
+		perbarui ZVM             & \texttt{zig-update update zvm}   \\
+		versi spesifik           & \texttt{--version 0.15.2}        \\
+		versi bawaan             & \texttt{master}                  \\
+		bantuan                  & \texttt{zig-update --help}       \\
+		unduh installer          & \texttt{prepare\_zvm\_installer} \\
+		jalankan installer       & \texttt{run\_zvm\_installer}     \\
+		buat konfigurasi         & \texttt{Config::new}             \\
+		override home            & \texttt{with\_home}              \\
+		override zvm root        & \texttt{with\_zvm\_root}         \\
+		set versi                & \texttt{with\_zig\_version}      \\
+		periksa tool             & \texttt{Manager::inspect}        \\
+		jalankan perintah kustom & \texttt{run\_custom}             \\
+		cek executable           & \texttt{executable\_available}   \\
+		\bottomrule
+	\end{tabularx}
+\end{table}
+
+\section{Kesimpulan}
+
+\texttt{zig-update} menunjukkan bahwa manajemen toolchain bukan sekadar menjalankan serangkaian perintah secara berurutan. Ada tiga lapisan yang harus dijaga secara bersamaan: orkestrasi, keamanan, dan validasi. Tiga prinsip penutup:
+
+\begin{enumerate}
+	\item Orkestrasi mengalahkan otomasi dangkal. Satu perintah yang mengoordinasikan tiga perangkat lebih berguna daripada tiga perintah terpisah, karena ia memelihara ketergantungan versi di antara ketiganya.
+	\item Keamanan harus dibangun sebagai struktur, bukan sebagai pengingat. Memisahkan unduhan dari eksekusi menjadi dua fungsi berbeda memaksa pemanggil untuk melewati titik persetujuan, bukan sekadar mengingatnya.
+	\item Validasi harus terjadi di batas sistem. Memeriksa string versi sebelum diteruskan ke proses lain lebih murah dan lebih pasti daripada memeriksa efek samping setelah proses berjalan.
+\end{enumerate}
+
+Ketiga prinsip ini berlaku tidak hanya untuk \texttt{zig-update}, tetapi juga untuk perangkat apa pun yang mengoordinasikan pemasangan perangkat lunak dari sumber pihak ketiga.
+
+\newpage
+\section*{Referensi}
+\addcontentsline{toc}{section}{Referensi}
+
+\begin{thebibliography}{99}
+	\bibitem{zig-docs} Zig Software Foundation. (2026). \textit{The Zig Programming Language Documentation}. \texttt{https://ziglang.org/documentation/master/}.
+	\bibitem{zvm-docs} ZVM Contributors. (2026). \textit{ZVM: Zig Version Manager}. \texttt{https://www.zvm.app/}.
+	\bibitem{zls-docs} ZLS Contributors. (2026). \textit{ZLS: Zig Language Server}. \texttt{https://github.com/zigtools/zls}.
+	\bibitem{rust-std} Rust Project Developers. (2026). \textit{std::process::Command}. \texttt{https://doc.rust-lang.org/std/process/struct.Command.html}.
+	\bibitem{rust-oss} Rust Project Developers. (2026). \textit{std::ffi::OsString}. \texttt{https://doc.rust-lang.org/std/ffi/struct.OsString.html}.
+	\bibitem{rfc6819} Sheffer, Y., Holz, R., \& Saint-Andre, P. (2013). \textit{Threat Modeling for Security Protocols} (RFC 6819). IETF.
+	\bibitem{silberschatz} Silberschatz, A., Galvin, P. B., \& Gagne, G. (2018). \textit{Operating System Concepts} (10th ed.). Wiley.
+	\bibitem{curl-docs} Stenberg, D. (2026). \textit{curl: command line tool and library}. \texttt{https://curl.se/docs/}.
+\end{thebibliography}
+
+\end{document}
