@@ -1,0 +1,302 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=1cm]{geometry}
+\usepackage{listings}
+\usepackage{multicol}
+\usepackage{enumitem}
+\usepackage{amsmath}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.3em}
+\setlist[itemize]{leftmargin=1em, noitemsep, topsep=1pt, parsep=0pt, itemsep=0pt}
+
+% Setup listings super minimalis (Hitam Putih)
+\lstset{
+	language=SQL,
+	basicstyle=\ttfamily\footnotesize,
+	keywordstyle=\bfseries,
+	commentstyle=\itshape,
+	stringstyle=\ttfamily,
+	breaklines=true,
+	frame=none,
+	aboveskip=2pt,
+	belowskip=2pt,
+	columns=fullflexible,
+	keepspaces=true,
+	showstringspaces=false
+}
+
+\begin{document}
+
+\begin{multicols*}{2}
+
+	\section*{1. TIPE DATA \& CONSTRAINTS}
+	\textbf{Tipe Data Utama:} \\
+	\texttt{INT}, \texttt{BIGINT}, \texttt{VARCHAR(n)}, \texttt{TEXT}, \texttt{DATE}, \texttt{DATETIME}, \texttt{DECIMAL(p,s)}, \texttt{BOOLEAN}
+
+	\vspace{0.5em}
+	\textbf{Constraints (Aturan Kolom):}
+	\begin{itemize}
+		\item \texttt{PRIMARY KEY}: Unik, tidak boleh NULL.
+		\item \texttt{FOREIGN KEY}: Relasi ke PK tabel lain.
+		\item \texttt{NOT NULL}: Wajib diisi.
+		\item \texttt{UNIQUE}: Tidak boleh ada data kembar.
+		\item \texttt{AUTO\_INCREMENT}: Angka naik otomatis.
+		\item \texttt{DEFAULT nilai}: Nilai bawaan jika kosong.
+		\item \texttt{CHECK (kondisi)}: Validasi nilai.
+	\end{itemize}
+
+	% ==========================================
+	\section*{2. DDL (DATABASE \& TABEL)}
+	\textbf{Database:}
+	\begin{lstlisting}
+			CREATE DATABASE nama_database;
+			USE nama_database;
+			DROP DATABASE nama_database;
+		\end{lstlisting}
+
+	\textbf{Create Table (Lengkap):}
+	\begin{lstlisting}
+			CREATE TABLE nama_tabel (
+			nama_kolom_pk INT AUTO_INCREMENT PRIMARY KEY,
+			nama_kolom_1 VARCHAR(100) NOT NULL,
+			nama_kolom_2 INT CHECK (nama_kolom_2 > 0),
+			nama_kolom_3 VARCHAR(20) DEFAULT 'nilai',
+			nama_kolom_4 DATE
+			);
+		\end{lstlisting}
+
+	\textbf{Create Table (Relasi / FK):}
+	\begin{lstlisting}
+			CREATE TABLE nama_tabel_anak (
+			nama_kolom_pk INT AUTO_INCREMENT PRIMARY KEY,
+			nama_kolom_fk_1 INT NOT NULL,
+			nama_kolom_fk_2 INT NOT NULL,
+			FOREIGN KEY (nama_kolom_fk_1)
+			REFERENCES nama_tabel_induk(nama_kolom_pk)
+			ON DELETE CASCADE ON UPDATE CASCADE,
+			FOREIGN KEY (nama_kolom_fk_2)
+			REFERENCES nama_tabel_induk_2(nama_kolom_pk)
+			);
+		\end{lstlisting}
+
+	\textbf{Alter Table:}
+	\begin{lstlisting}
+			ALTER TABLE nama_tabel
+			ADD COLUMN nama_kolom_baru TEXT;
+
+			ALTER TABLE nama_tabel
+			DROP COLUMN nama_kolom_baru;
+
+			ALTER TABLE nama_tabel
+			MODIFY COLUMN nama_kolom_1 VARCHAR(255);
+
+			ALTER TABLE nama_tabel
+			RENAME TO nama_tabel_baru;
+
+			ALTER TABLE nama_tabel_anak
+			ADD CONSTRAINT nama_constraint
+			FOREIGN KEY (nama_kolom_fk)
+			REFERENCES nama_tabel_induk(nama_kolom_pk);
+		\end{lstlisting}
+
+	\textbf{Drop / Truncate:}
+	\begin{lstlisting}
+			DROP TABLE nama_tabel;   -- Hapus tabel + data
+			TRUNCATE TABLE nama_tabel; -- Hapus isi saja
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{3. DML (CRUD)}
+	\textbf{INSERT:}
+	\begin{lstlisting}
+			-- 1 Baris
+			INSERT INTO nama_tabel (nama_kolom_1, nama_kolom_2)
+			VALUES ('nilai_1', 123);
+
+			-- Multi Baris
+			INSERT INTO nama_tabel (nama_kolom_1, nama_kolom_2)
+			VALUES
+			('nilai_1', 123),
+			('nilai_2', 456);
+
+			-- Insert dari tabel lain
+			INSERT INTO nama_tabel_backup
+			SELECT * FROM nama_tabel;
+		\end{lstlisting}
+
+	\textbf{UPDATE:}
+	\begin{lstlisting}
+			UPDATE nama_tabel
+			SET nama_kolom_1 = 'nilai_baru',
+			nama_kolom_2 = 999
+			WHERE nama_kolom_pk = 1;
+		\end{lstlisting}
+
+	\textbf{DELETE:}
+	\begin{lstlisting}
+			DELETE FROM nama_tabel
+			WHERE nama_kolom_pk = 1;
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{4. DQL (SELECT DASAR)}
+	\begin{lstlisting}
+			-- Semua
+			SELECT * FROM nama_tabel;
+
+			-- Kolom Spesifik + Alias
+			SELECT nama_kolom_1 AS 'Alias_1',
+			nama_kolom_2
+			FROM nama_tabel;
+
+			-- Filter + Operator Logika
+			SELECT * FROM nama_tabel
+			WHERE nama_kolom_2 > 20
+			AND nama_kolom_1 LIKE 'A%';
+
+			-- Urutkan & Batasi
+			SELECT * FROM nama_tabel
+			ORDER BY nama_kolom_2 DESC
+			LIMIT 5 OFFSET 10;
+		\end{lstlisting}
+
+	\textbf{Operator WHERE Penting:}
+	\begin{lstlisting}
+			=, !=, <>, >, <, >=, <=
+			BETWEEN 20 AND 30
+			IN ('nilai_1', 'nilai_2')
+			IS NULL / IS NOT NULL
+			LIKE '%kata%' (mengandung)
+			LIKE 'kata%' (awalan)
+			LIKE '%kata' (akhiran)
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{5. JOIN (GABUNG TABEL)}
+	\begin{lstlisting}
+			-- INNER JOIN (Irisan)
+			SELECT a.nama_kolom_1, b.nama_kolom_1
+			FROM nama_tabel_a a
+			INNER JOIN nama_tabel_b b
+			ON a.nama_kolom_pk = b.nama_kolom_fk;
+
+			-- LEFT JOIN (Semua kiri)
+			SELECT a.nama_kolom_1, b.nama_kolom_1
+			FROM nama_tabel_a a
+			LEFT JOIN nama_tabel_b b
+			ON a.nama_kolom_pk = b.nama_kolom_fk;
+
+			-- RIGHT JOIN (Semua kanan)
+			SELECT a.nama_kolom_1, b.nama_kolom_1
+			FROM nama_tabel_a a
+			RIGHT JOIN nama_tabel_b b
+			ON a.nama_kolom_pk = b.nama_kolom_fk;
+
+			-- SELF JOIN (Tabel ke dirinya sendiri)
+			SELECT a.nama_kolom_1 AS Alias_A,
+			b.nama_kolom_1 AS Alias_B
+			FROM nama_tabel a
+			JOIN nama_tabel b
+			ON a.nama_kolom_fk = b.nama_kolom_pk;
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{6. AGGREGATE \& GROUP BY}
+	\textbf{Fungsi Agregat:} \texttt{COUNT()}, \texttt{SUM()}, \texttt{AVG()}, \texttt{MIN()}, \texttt{MAX()}
+
+	\begin{lstlisting}
+			-- Hitung total
+			SELECT COUNT(*) AS total_data
+			FROM nama_tabel;
+
+			-- Group By
+			SELECT nama_kolom_fk, COUNT(*) AS total
+			FROM nama_tabel
+			GROUP BY nama_kolom_fk;
+
+			-- Having (Filter setelah Group)
+			SELECT nama_kolom_fk, COUNT(*) AS total
+			FROM nama_tabel
+			GROUP BY nama_kolom_fk
+			HAVING COUNT(*) > 5;
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{7. SUBQUERY \& FUNGSI}
+	\textbf{Subquery (Query dalam Query):}
+	\begin{lstlisting}
+			-- Di WHERE
+			SELECT * FROM nama_tabel
+			WHERE nama_kolom_1 >
+			(SELECT AVG(nama_kolom_1) FROM nama_tabel);
+
+			-- Di FROM
+			SELECT nama_kolom_1, total FROM
+			(SELECT nama_kolom_fk, COUNT(*) as total
+			FROM nama_tabel
+			GROUP BY nama_kolom_fk) AS sub;
+		\end{lstlisting}
+
+	\textbf{Fungsi String:}
+	\begin{lstlisting}
+			CONCAT(kolom1, kolom2), LENGTH(kolom),
+			UPPER(kolom), LOWER(kolom), TRIM(kolom),
+			SUBSTRING(kolom, 1, 3)
+		\end{lstlisting}
+
+	\textbf{Fungsi Tanggal:}
+	\begin{lstlisting}
+			NOW(), CURDATE(), YEAR(kolom), MONTH(kolom),
+			DATEDIFF(kolom1, kolom2),
+			DATE_FORMAT(kolom, '%Y-%m')
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{8. VIEW \& INDEX}
+	\begin{lstlisting}
+			-- View (Tabel virtual)
+			CREATE VIEW nama_view AS
+			SELECT * FROM nama_tabel
+			WHERE nama_kolom_1 = 'nilai';
+
+			SELECT * FROM nama_view;
+			DROP VIEW nama_view;
+
+			-- Index (Mempercepat pencarian)
+			CREATE INDEX nama_index
+			ON nama_tabel(nama_kolom_1);
+
+			DROP INDEX nama_index ON nama_tabel;
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{9. TRANSACTION (ACID)}
+	\begin{lstlisting}
+			START TRANSACTION;
+
+			INSERT INTO nama_tabel
+			(nama_kolom_1) VALUES ('nilai_1');
+
+			UPDATE nama_tabel
+			SET nama_kolom_2 = 10;
+
+			-- Jika semua sukses:
+			COMMIT;
+
+			-- Jika ada error (batalkan semua):
+			ROLLBACK;
+		\end{lstlisting}
+
+	% ==========================================
+	\section*{10. TRIK ERROR FATAL}
+	\begin{itemize}
+		\item \textbf{AUTO\_INCREMENT}: Jangan pakai \texttt{()} atau \texttt{DEFAULT}. Tulis: \texttt{INT AUTO\_INCREMENT PRIMARY KEY}.
+		\item \textbf{Titik Koma (;)}: Jangan taruh \texttt{;} di dalam \texttt{CREATE TABLE}, taruh hanya di paling akhir \texttt{);}.
+		\item \textbf{Foreign Key Error}: Tabel Induk WAJIB dibuat sebelum Tabel Anak.
+		\item \textbf{Ambiguous Column}: Jika JOIN dan ada nama kolom sama, panggil pakai alias: \texttt{a.nama\_kolom}.
+		\item \textbf{Group By Error}: Semua kolom di \texttt{SELECT} yang bukan agregat WAJIB ada di \texttt{GROUP BY}.
+	\end{itemize}
+
+\end{multicols*}
+\end{document}
